@@ -29,6 +29,7 @@ python -m llm.t01_lora --smoke     # CPU plumbing check: tiny test model, 2 step
 python -m llm.t01_lora             # real run (GPU), writes outputs/t01_lora/ and results/llm/t01_lora.json
 python -m llm.eval --base          # base-model scores -> results/llm/base.json
 python -m llm.plot_radar [--smoke] # spider charts -> docs/llm_radar*.png + docs/llm_results.md
+python -m llm.make_dummy_results && python -m llm.plot_radar --dummy   # MADE-UP preview numbers, labelled DUMMY
 ```
 
 After changing anything in `llm/`, smoke-test the affected scripts (`--smoke`), since CI only runs the `ftt/` tests. Set `HF_HUB_DISABLE_PROGRESS_BARS=1 TRL_EXPERIMENTAL_SILENCE=1 TQDM_DISABLE=1` to keep logs readable.

@@ -30,7 +30,7 @@ def _closed(values):
 
 
 def radar_grid(panels, axes, out_path, title, subtitle="", reference=None,
-               reference_label="median", theme="light", ncols=4):
+               reference_label="median", theme="light", ncols=4, watermark=None):
     """panels: list of (panel_title, [v0..vk] in 0..1, or None for 'no data').
     axes: list of k axis labels. reference: optional [v0..vk] drawn in gray on every panel."""
     t = THEMES[theme]
@@ -84,6 +84,9 @@ def radar_grid(panels, axes, out_path, title, subtitle="", reference=None,
     if subtitle:
         fig.text(0.01, 0.995 - 0.32 / (3.5 * nrows + 0.9), subtitle, ha="left", va="top",
                  fontsize=9, color=t["text2"])
+    if watermark:                                   # e.g. 'DUMMY DATA': can't be mistaken for results
+        fig.text(0.5, 0.5, watermark, ha="center", va="center", rotation=30, fontsize=90,
+                 color=t["text"], alpha=0.07, fontweight="bold", zorder=10)
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.9 / (3.5 * nrows + 0.9)))
     fig.savefig(out_path, facecolor=t["surface"])
     plt.close(fig)

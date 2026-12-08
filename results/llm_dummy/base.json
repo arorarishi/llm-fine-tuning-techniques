@@ -1,0 +1,10 @@
+{
+  "technique": "base",
+  "dummy": true,
+  "model_id": "Qwen/Qwen2.5-0.5B",
+  "eval": {
+    "gsm8k_acc": 0.3,
+    "arc_easy_acc": 0.6,
+    "reward": -1.0
+  }
+}

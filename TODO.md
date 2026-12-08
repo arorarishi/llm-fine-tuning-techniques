@@ -14,6 +14,7 @@ with a 2M-parameter test model (`--smoke`). To fill in the results:
 - [ ] `python -m llm.t14_multitask --sequential` (forgetting baseline for 14)
 - [ ] `python -m llm.plot_radar` → commit `docs/llm_radar*.png`, `docs/llm_results.md`, `results/llm/*.json`
 - [ ] Write the "what the results show" paragraph in README.md (like the toy one in `ftt/README.md`)
+- [ ] Delete the **"Preview with dummy values"** section of README.md, `results/llm_dummy/`, `docs/llm_radar_dummy*.png` and `docs/llm_results_dummy.md` (they hold made-up numbers)
 
 ## 2. Placeholders to confirm (`llm/config.py`)
 
