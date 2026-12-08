@@ -29,6 +29,7 @@ def make_prompts(task: str, batch_size: int, generator=None):
 def generate(policy, prompt, n_new: int = SEQ_N, temperature: float = 1.0, generator=None):
     seq = prompt
     for _ in range(n_new):
+        # no KV cache: sequences are ~12 tokens, so re-running the full prefix is cheap
         logits = policy(seq)[:, -1] / temperature
         nxt = torch.multinomial(F.softmax(logits, -1), 1, generator=generator)
         seq = torch.cat([seq, nxt], 1)
@@ -37,6 +38,7 @@ def generate(policy, prompt, n_new: int = SEQ_N, temperature: float = 1.0, gener
 
 def response_logprobs(model, seq, n_prompt: int):
     """Per-token log-probs of the response tokens, shape (B, n_response)."""
+    # logits at position t predict token t+1, so the response starts one position early
     logits = model(seq[:, :-1])[:, n_prompt - 1:]
     return torch.gather(F.log_softmax(logits, -1), 2, seq[:, n_prompt:].unsqueeze(-1)).squeeze(-1)
 
@@ -60,6 +62,7 @@ def human_label(qa, qb, noise: float = 0.1, generator=None):
     Returns 1.0 if a is preferred, 0.0 if b is preferred and 0.5 for a tie
     (equal quality), like the "about the same" button in real labeling tools.
     """
+    # Bradley-Terry: P(a > b) = sigmoid((q_a - q_b) / noise); small noise = reliable labeler
     p_a = torch.sigmoid((qa - qb) / noise)
     return torch.where(qa == qb, torch.full_like(qa, 0.5), torch.bernoulli(p_a, generator=generator))
 
@@ -73,7 +76,7 @@ def collect_pairs(policy, task, n_pairs, labeler, generator=None):
     prompt, x = make_prompts(task, n_pairs, generator)
     a = generate(policy, prompt, generator=generator)
     b = generate(policy, prompt, generator=generator)
-    keep = (a != b).any(-1)
+    keep = (a != b).any(-1)                       # identical pairs carry no preference signal
     a, b, x = a[keep], b[keep], x[keep]
     label = labeler(x, a, b)
     keep = label != 0.5
@@ -95,10 +98,11 @@ class RewardModel(nn.Module):
 
     def forward(self, seq):
         _, h = self.backbone(seq, return_hidden=True)
-        return self.score(h[:, -1]).squeeze(-1)
+        return self.score(h[:, -1]).squeeze(-1)   # one scalar per sequence, read at the last token
 
 
 def bradley_terry_loss(r_chosen, r_rejected):
+    # maximize P(chosen > rejected) = sigmoid(r_c - r_r); loss is log 2 when the RM can't tell
     return -F.logsigmoid(r_chosen - r_rejected).mean()
 
 
@@ -129,27 +133,29 @@ def ppo_train(policy, ref, reward_fn, task, steps=60, batch_size=64, epochs=4, c
     """
     g = torch.Generator().manual_seed(seed)
     n_prompt = SEQ_N + 2
-    critic = nn.Linear(policy.cfg.d_model, 1)
+    critic = nn.Linear(policy.cfg.d_model, 1)          # value head V(prompt): the baseline GRPO drops
     opt = torch.optim.AdamW(list(policy.parameters()) + list(critic.parameters()), lr=lr)
     hist = {"reward": [], "kl": []}
     for _ in range(steps):
         prompt, _ = make_prompts(task, batch_size, g)
         seq = generate(policy, prompt, generator=g)
         with torch.no_grad():
-            old_lp = response_logprobs(policy, seq, n_prompt)
+            old_lp = response_logprobs(policy, seq, n_prompt)   # pi_old, fixed for this batch
             ref_lp = response_logprobs(ref, seq, n_prompt)
-            kl = (old_lp - ref_lp).sum(-1)
+            kl = (old_lp - ref_lp).sum(-1)                      # sampled KL(pi || pi_ref) per sequence
             r = reward_fn(seq)
             total = r - beta * kl                                   # KL-shaped reward
         for _ in range(epochs):
             _, h = policy(seq[:, :n_prompt], return_hidden=True)
-            value = critic(h[:, -1].detach()).squeeze(-1)
-            adv = (total - value).detach()
+            value = critic(h[:, -1].detach()).squeeze(-1)       # detach: critic doesn't move the LM
+            adv = (total - value).detach()                      # advantage = reward - baseline
             adv = (adv - adv.mean()) / (adv.std() + 1e-8)
+            # importance ratio pi_new / pi_old per token
             ratio = (response_logprobs(policy, seq, n_prompt) - old_lp).exp()
             a = adv.unsqueeze(-1)
+            # PPO clip: take the pessimistic bound so one batch can't move the policy too far
             pg = -torch.min(ratio * a, ratio.clamp(1 - clip, 1 + clip) * a).mean()
-            loss = pg + 0.5 * F.mse_loss(value, total)
+            loss = pg + 0.5 * F.mse_loss(value, total)           # policy loss + value regression
             opt.zero_grad()
             loss.backward()
             opt.step()

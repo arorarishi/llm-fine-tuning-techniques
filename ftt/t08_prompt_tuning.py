@@ -19,6 +19,7 @@ class SoftPromptModel(nn.Module):
     def __init__(self, base, n_virtual: int = 8):
         super().__init__()
         self.base, self.n_virtual = freeze(base), n_virtual
+        # Lester et al.: initialize from real vocabulary embeddings, not random noise
         idx = torch.randint(0, base.cfg.vocab_size, (n_virtual,))
         self.soft_prompt = nn.Parameter(base.tok_emb.weight[idx].detach().clone())
 
@@ -26,7 +27,9 @@ class SoftPromptModel(nn.Module):
         return self.soft_prompt.unsqueeze(0).expand(batch_size, -1, -1)
 
     def forward(self, idx):
+        # [virtual tokens | real tokens] at the input layer only (prefix tuning: every layer)
         emb = torch.cat([self.prompt_embeddings(idx.size(0)), self.base.tok_emb(idx)], 1)
+        # drop the virtual positions so logits line up with the real tokens/labels
         return self.base(inputs_embeds=emb)[:, self.n_virtual:]
 
 

@@ -16,16 +16,18 @@ class Adapter(nn.Module):
         super().__init__()
         self.down = nn.Linear(d_model, bottleneck)
         self.up = nn.Linear(bottleneck, d_model)
+        # zero up-projection => adapter(h) = h at step 0, so training starts from the base model
         nn.init.zeros_(self.up.weight)
         nn.init.zeros_(self.up.bias)
 
     def forward(self, h):
-        return h + self.up(F.gelu(self.down(h)))
+        return h + self.up(F.gelu(self.down(h)))   # d -> bottleneck -> d, plus its own skip connection
 
 
 def apply_adapters(model, bottleneck: int = 16):
     freeze(model)
     for blk in model.blocks:
+        # fill the identity slots TinyLM leaves after attention and after the MLP
         blk.adapter_attn = Adapter(model.cfg.d_model, bottleneck)
         blk.adapter_mlp = Adapter(model.cfg.d_model, bottleneck)
     return model

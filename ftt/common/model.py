@@ -39,6 +39,7 @@ class Attention(nn.Module):
 
     def _split(self, x):
         B, T, _ = x.shape
+        # (B, T, d) -> (B, heads, T, d_head): every head attends independently
         return x.view(B, T, self.n_head, self.d_head).transpose(1, 2)  # B,h,T,dh
 
     def forward(self, x, prefix_kv=None):
@@ -48,8 +49,11 @@ class Attention(nn.Module):
         if prefix_kv is not None:
             pk, pv = prefix_kv  # each B,h,P,dh
             P = pk.size(2)
+            # Prefix Tuning: learned K/V slots are placed *before* the real keys/values,
+            # so every query can read them. Queries are not extended (prefix makes no output).
             k, v = torch.cat([pk, k], 2), torch.cat([pv, v], 2)
         # prefix positions are always visible; real tokens are causal
+        # row i (query i) may see columns 0..P+i: all P prefix slots + real tokens 0..i
         mask = torch.ones(T, P + T, dtype=torch.bool, device=x.device).tril(diagonal=P)
         y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
         return self.o(y.transpose(1, 2).reshape(B, T, D))
@@ -74,6 +78,8 @@ class Block(nn.Module):
         self.adapter_mlp: nn.Module = nn.Identity()
 
     def forward(self, x, prefix_kv=None):
+        # Pre-LayerNorm residual block. The adapter slot wraps the sub-layer *output*,
+        # before it is added back to the residual stream (Houlsby placement).
         x = x + self.adapter_attn(self.attn(self.ln1(x), prefix_kv))
         x = x + self.adapter_mlp(self.mlp(self.ln2(x)))
         return x
@@ -90,11 +96,13 @@ class TinyLM(nn.Module):
         self.head = nn.Linear(cfg.d_model, cfg.vocab_size)
 
     def forward(self, idx=None, inputs_embeds=None, prefix_kv=None, return_hidden=False):
+        # Soft prompts / P-Tuning pass ready-made embeddings (virtual tokens + real tokens)
         x = self.tok_emb(idx) if inputs_embeds is None else inputs_embeds
         T = x.size(1)
         x = x + self.pos_emb(torch.arange(T, device=x.device))
         for i, blk in enumerate(self.blocks):
-            x = blk(x, None if prefix_kv is None else prefix_kv[i])
+            x = blk(x, None if prefix_kv is None else prefix_kv[i])   # one (K, V) prefix per layer
         h = self.ln_f(x)
         logits = self.head(h)
+        # reward models and the PPO critic read the final hidden state h
         return (logits, h) if return_hidden else logits

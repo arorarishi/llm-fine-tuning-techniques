@@ -10,7 +10,7 @@ from .common import count_params, evaluate, freeze, pretrained_base, train, trai
 def apply_bitfit(model):
     freeze(model)
     for name, p in model.named_parameters():
-        if name.endswith(".bias"):
+        if name.endswith(".bias"):     # linear + LayerNorm biases; every weight matrix stays frozen
             p.requires_grad_(True)
     return model
 
@@ -19,6 +19,7 @@ def demo(seed=0, task="reverse", steps=300):
     set_seed(seed)
     model = apply_bitfit(pretrained_base(seed))
     before = evaluate(model, task)
+    # biases are few and small, so BitFit tolerates (and needs) a larger learning rate
     losses = train(model, trainable(model), task, steps=steps, lr=3e-2, seed=seed)
     after = evaluate(model, task)
     return {"model": model, "before": before, "after": after, "losses": losses,

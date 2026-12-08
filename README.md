@@ -1,120 +1,95 @@
-# 15 LLM Fine-Tuning Techniques, Implemented and Tested
+# 15 LLM Fine-Tuning Techniques on a Real Small LLM
 
-Every technique from the "15 fine-tuning techniques you must know" list, written **from scratch in plain PyTorch**, one readable file each, with **validation tests** that check both the math and that the technique actually works.
+Every technique from the "15 fine-tuning techniques you must know" list, applied to a small open LLM from Hugging Face (default **Qwen2.5-0.5B**) with Hugging Face datasets, one readable script each, all scored by the same evaluation suite and compared with spider charts.
 
-The whole suite runs on a laptop CPU in about 2–3 minutes. No GPU, no downloads, no Hugging Face dependency.
+> Mathematical versions of all 15, written from scratch in plain PyTorch on a toy model with 59 validation tests, are in [`ftt/`](ftt/README.md).
 
-| # | Technique | File | Paper |
-|---|---|---|---|
-| 01 | LoRA | [`ftt/t01_lora.py`](ftt/t01_lora.py) | Hu et al., 2021 |
-| 02 | QLoRA | [`ftt/t02_qlora.py`](ftt/t02_qlora.py) | Dettmers et al., 2023 |
-| 03 | Prefix Tuning | [`ftt/t03_prefix_tuning.py`](ftt/t03_prefix_tuning.py) | Li & Liang, 2021 |
-| 04 | Adapter Tuning | [`ftt/t04_adapter_tuning.py`](ftt/t04_adapter_tuning.py) | Houlsby et al., 2019 |
-| 05 | Instruction Tuning | [`ftt/t05_instruction_tuning.py`](ftt/t05_instruction_tuning.py) | Wei et al., 2021 (FLAN) |
-| 06 | P-Tuning | [`ftt/t06_p_tuning.py`](ftt/t06_p_tuning.py) | Liu et al., 2021 |
-| 07 | BitFit | [`ftt/t07_bitfit.py`](ftt/t07_bitfit.py) | Ben Zaken et al., 2021 |
-| 08 | Soft Prompts (Prompt Tuning) | [`ftt/t08_prompt_tuning.py`](ftt/t08_prompt_tuning.py) | Lester et al., 2021 |
-| 09 | RLHF | [`ftt/t09_rlhf.py`](ftt/t09_rlhf.py) | Ouyang et al., 2022 (InstructGPT) |
-| 10 | RLAIF | [`ftt/t10_rlaif.py`](ftt/t10_rlaif.py) | Bai et al., 2022; Lee et al., 2023 |
-| 11 | DPO | [`ftt/t11_dpo.py`](ftt/t11_dpo.py) | Rafailov et al., 2023 |
-| 12 | GRPO | [`ftt/t12_grpo.py`](ftt/t12_grpo.py) | Shao et al., 2024 (DeepSeekMath) |
-| 13 | RLVR | [`ftt/t13_rlvr.py`](ftt/t13_rlvr.py) | Lambert et al., 2024 (Tülu 3) |
-| 14 | Multi-Task Tuning | [`ftt/t14_multitask.py`](ftt/t14_multitask.py) | Liu et al., 2019; Raffel et al., 2020 |
-| 15 | Federated Tuning | [`ftt/t15_federated.py`](ftt/t15_federated.py) | McMahan et al., 2017; Zhang et al., 2023 (FedIT) |
+## The techniques
+
+| # | Technique | Script | What trains | Training data | Paper |
+|---|---|---|---|---|---|
+| 01 | LoRA | [`llm/t01_lora.py`](llm/t01_lora.py) | low-rank adapters on all linear layers | GSM8K | Hu et al., 2021 |
+| 02 | QLoRA | [`llm/t02_qlora.py`](llm/t02_qlora.py) | LoRA on a 4-bit NF4 base (GPU only) | GSM8K | Dettmers et al., 2023 |
+| 03 | Prefix Tuning | [`llm/t03_prefix_tuning.py`](llm/t03_prefix_tuning.py) | per-layer key/value prefixes | GSM8K | Li & Liang, 2021 |
+| 04 | Adapter Tuning | [`llm/t04_adapter_tuning.py`](llm/t04_adapter_tuning.py) | bottleneck adapters after attention and MLP | GSM8K | Houlsby et al., 2019 |
+| 05 | Instruction Tuning | [`llm/t05_instruction_tuning.py`](llm/t05_instruction_tuning.py) | all weights | Alpaca-cleaned | Wei et al., 2021 (FLAN) |
+| 06 | P-Tuning | [`llm/t06_p_tuning.py`](llm/t06_p_tuning.py) | LSTM prompt encoder | GSM8K | Liu et al., 2021 |
+| 07 | BitFit | [`llm/t07_bitfit.py`](llm/t07_bitfit.py) | bias terms only | GSM8K | Ben Zaken et al., 2021 |
+| 08 | Soft Prompts | [`llm/t08_prompt_tuning.py`](llm/t08_prompt_tuning.py) | 20 virtual-token embeddings | GSM8K | Lester et al., 2021 |
+| 09 | RLHF | [`llm/t09_rlhf.py`](llm/t09_rlhf.py) | reward model, then policy (RLOO + KL) | UltraFeedback pairs | Ouyang et al., 2022 |
+| 10 | RLAIF | [`llm/t10_rlaif.py`](llm/t10_rlaif.py) | same as RLHF, labels from an LLM judge | UltraFeedback prompts | Bai et al., 2022; Lee et al., 2023 |
+| 11 | DPO | [`llm/t11_dpo.py`](llm/t11_dpo.py) | all weights, no reward model | UltraFeedback pairs | Rafailov et al., 2023 |
+| 12 | GRPO | [`llm/t12_grpo.py`](llm/t12_grpo.py) | all weights, group-relative advantage | GSM8K (shaped reward) | Shao et al., 2024 |
+| 13 | RLVR | [`llm/t13_rlvr.py`](llm/t13_rlvr.py) | GRPO with a 1/0 answer verifier | GSM8K (exact match) | Lambert et al., 2024 |
+| 14 | Multi-Task | [`llm/t14_multitask.py`](llm/t14_multitask.py) | LoRA on a temperature-sampled mix | GSM8K + Alpaca + SST-2 | Liu et al., 2019; Raffel et al., 2020 |
+| 15 | Federated | [`llm/t15_federated.py`](llm/t15_federated.py) | LoRA per client, FedAvg on the server | 3 non-IID clients | McMahan et al., 2017; Zhang et al., 2023 |
 
 ## Quick start
 
 ```bash
-pip install torch pytest            # CPU build is enough
-pytest                              # 59 validation tests, ~2-3 min
-python examples/run_all.py          # results table for all 15
-python -m ftt.t11_dpo               # run any single technique
+pip install torch                          # CUDA build for real runs
+pip install -r requirements-llm.txt        # transformers, peft, trl (pinned), datasets, matplotlib
+
+python -m llm.t01_lora --smoke             # 30-second plumbing check on CPU (tiny test model)
+python -m llm.eval --base                  # base-model reference scores
+python -m llm.t01_lora                     # real run; same for any tNN_*.py
+python -m llm.t14_multitask --sequential   # forgetting baseline for 14
+python -m llm.plot_radar                   # spider charts from results/llm/*.json
 ```
+
+Every script accepts `--smoke`, `--model <hub id>`, `--max_steps N` and `--no_eval`. All other choices live in [`llm/config.py`](llm/config.py).
+
+## Models and datasets
+
+| Role | Default | Where to change |
+|---|---|---|
+| Base LLM | [`Qwen/Qwen2.5-0.5B`](https://huggingface.co/Qwen/Qwen2.5-0.5B): small, and keeps bias terms (BitFit needs them) | `Config.model_id` |
+| RLAIF judge | [`Qwen/Qwen2.5-1.5B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) | `Config.judge_model_id` |
+| Eval reward model | [`OpenAssistant/reward-model-deberta-v3-large-v2`](https://huggingface.co/OpenAssistant/reward-model-deberta-v3-large-v2) | `Config.eval_reward_model_id` |
+| Math (target task) | [`openai/gsm8k`](https://huggingface.co/datasets/openai/gsm8k) | `Config.gsm8k` |
+| Instructions | [`yahma/alpaca-cleaned`](https://huggingface.co/datasets/yahma/alpaca-cleaned) | `Config.alpaca` |
+| Preferences | [`trl-lib/ultrafeedback_binarized`](https://huggingface.co/datasets/trl-lib/ultrafeedback_binarized) | `Config.prefs` |
+| Sentiment (14, 15) | [`stanfordnlp/sst2`](https://huggingface.co/datasets/stanfordnlp/sst2) | `Config.sst2` |
+| Knowledge check (eval) | [`allenai/ai2_arc`](https://huggingface.co/datasets/allenai/ai2_arc) ARC-Easy | `Config.arc` |
+
+These are defaults to confirm before the full runs; see [TODO.md](TODO.md).
 
 ## Results
 
-From `python examples/run_all.py` (seed 0, 2 CPU cores). The base model is a 108K-parameter GPT pre-trained on *copy* and *sort*; every technique is asked to teach it something new.
+> **Placeholder.** The scripts have been smoke-tested end to end on CPU, but the full runs haven't been done yet (see [TODO.md](TODO.md)). The chart below fills in as `results/llm/*.json` files appear: rerun `python -m llm.plot_radar`.
 
-| Technique | Trainable params | Metric | Before → After | Time |
-|---|---|---|---|---|
-| 01 LoRA | 9,216 (8.5%) | reverse accuracy | 24% → 100% | 4s |
-| 02 QLoRA | 9,216 (8.5%), base in 4-bit | reverse accuracy | 24% → 100% | 3s |
-| 03 Prefix Tuning | 41,856 (38.6%) | reverse accuracy | 25% → 87% | 3s |
-| 04 Adapter Tuning | 8,512 (7.9%) | reverse accuracy | 24% → 100% | 2s |
-| 05 Instruction Tuning | all | accuracy on 4 instructions | copy 100% / reverse 100% / sort 96% / inc 100% | 4s |
-| 06 P-Tuning | 79,488 (73.4%) | reverse accuracy | 11% → 45% | 3s |
-| 07 BitFit | 1,504 (1.4%) | reverse accuracy | 24% → 72% | 2s |
-| 08 Soft Prompts | 512 (0.5%) | reverse accuracy | 10% → 50% | 2s |
-| 09 RLHF | all + reward model | true response quality | 0.24 → 0.36 (RM held-out acc 66%) | 31s |
-| 10 RLAIF | all + reward model | true response quality | 0.24 → 0.29 (judge agrees w/ humans 93%) | 36s |
-| 11 DPO | all, no reward model | true response quality | 0.24 → 0.72 (held-out pref acc 87%) | 21s |
-| 12 GRPO | all, no critic | true response quality | 0.24 → 0.88 | 5s |
-| 13 RLVR | all (GRPO + verifier) | exact-match pass@1 | 60% → 98% | 6s |
-| 14 Multi-Task | all | reverse / inc accuracy | joint 100% / 100% vs sequential 3% / 100% | 15s |
-| 15 Federated | LoRA per client | reverse / inc accuracy | 24%/1% → 100%/70% | 12s |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/llm_radar-dark.png">
+  <img alt="Spider charts, one per technique, comparing GSM8K accuracy, knowledge kept, preference reward, parameter, memory and speed efficiency" src="docs/llm_radar.png">
+</picture>
 
-What the numbers show:
+The same numbers as a table: [`docs/llm_results.md`](docs/llm_results.md).
 
-- **LoRA, QLoRA and adapters** match full fine-tuning on this task while training under 9% of the weights. QLoRA does it with the frozen base stored in 4 bits.
-- **Prompt-only methods** (soft prompts, P-Tuning) are the weakest here. That matches Lester et al.: prompt tuning only catches up with full fine-tuning at billions of parameters. On a tiny model it under-performs.
-- **RLHF's proxy reward climbs much faster than true quality.** That is reward over-optimization, which is why the KL penalty exists.
-- **DPO and GRPO beat PPO-based RLHF here**, because they don't depend on an imperfect learned reward model.
-- **RLVR** stops learning once the model solves everything: when every answer in a group is correct, every advantage is zero and there's no learning signal left.
-- **Multi-task vs sequential.** Training on *reverse* and then *inc* wipes out *reverse* (100% → 3%). Training on both together keeps both.
+Each panel is one technique (blue) over the median of all runs (gray, dashed). Every axis runs 0 to 1, and the outer ring is better:
 
-## The toy setup (and why)
-
-Real fine-tuning needs GPUs and hours. These demos keep the **algorithm exactly as in the paper** but shrink the world:
-
-- **Model:** [`ftt/common/model.py`](ftt/common/model.py), a 2-layer, 64-dim GPT with hooks for prefix key/values, input embeddings and adapter slots, so no technique needs monkey-patching.
-- **Tasks:** [`ftt/common/data.py`](ftt/common/data.py), sequence tasks with exactly checkable answers: `[TASK, x1..x5, SEP] → answer`, where the task is copy, sort, reverse or inc (shift every symbol by one). Exact answers make "did it work?" a test assertion instead of a vibe.
-- **Preferences and rewards:** [`ftt/common/rl.py`](ftt/common/rl.py). The ground-truth quality of a response is the fraction of correct positions. Each alignment method sees only a weaker signal:
-
-| Method | Learning signal |
+| Axis | Measures |
 |---|---|
-| RLHF | noisy pairwise human labels → reward model → PPO |
-| RLAIF | pairwise labels from an AI judge → reward model → PPO |
-| DPO | the same pairwise labels, used directly; no reward model, no RL loop |
-| GRPO | scalar reward, advantage relative to a group of samples; no critic |
-| RLVR | 1/0 from a program verifier, optimized with GRPO |
+| GSM8K accuracy | exact-match on 200 GSM8K test questions: the target skill |
+| Knowledge kept | ARC-Easy accuracy relative to the base model: did fine-tuning erase what it knew? |
+| Preference reward | mean eval-reward-model score on 100 UltraFeedback prompts, scaled across runs |
+| Param efficiency | 1 − trainable / total parameters |
+| Memory efficiency | lowest peak memory of all runs ÷ this run's |
+| Speed | fastest training time of all runs ÷ this run's |
 
-Parameter fractions look large for P-Tuning and Prefix Tuning only because the model is tiny: their prompt encoder / reparameterization MLP is fixed-size. On a 7B model the same modules are well under 0.1% of the weights.
-
-## What the tests validate
-
-Each technique has **property tests** (the math is right) plus an **end-to-end test** (it actually improves the model):
-
-| Technique | Key checks |
-|---|---|
-| LoRA | output identical to the base model at init (B = 0) · only `lora_*` params train · update rank ≤ r · merged weights give the same output · learns the new task |
-| QLoRA | NF4 round-trip error < 12% · exact NF4 levels survive · ~4.5 bits per weight · no trainable float base weights · learns the new task |
-| Prefix | per-layer K/V shapes · base frozen and bit-identical after training · learns |
-| Adapters | identity at init · only adapters train · learns with < 10% of params |
-| Instruction | loss mask covers the prompt only · template matches training data · same input + different instruction → correct, different output |
-| P-Tuning | prompts come from the encoder · logits aligned to real tokens · improves |
-| BitFit | only `.bias` trains · every weight matrix bit-identical after training · < 2% of params |
-| Soft Prompts | only `soft_prompt` trains · initialized from vocab embeddings · improves |
-| RLHF | Bradley–Terry loss values · reward model beats chance on held-out pairs · true quality up · KL bounded |
-| RLAIF | AI judge agrees with humans > 80% · true quality up |
-| DPO | loss = log 2 when policy = reference · gradient raises chosen and lowers rejected · held-out preference accuracy > 75% · quality up |
-| GRPO | advantages have zero mean and unit std per group · identical rewards → zero advantage · k3 KL ≥ 0 and = 0 at the reference · quality up |
-| RLVR | verifier rejects wrong and malformed answers · pass@1 > 90% |
-| Multi-Task | temperature-mixing math · sampler matches the target mix · joint training avoids the forgetting that sequential training shows |
-| Federated | FedAvg is the exact weighted mean · clients send only LoRA weights · global model learns every client's task · update < 10% of model size |
-
-## Project layout
+## Layout
 
 ```
-ftt/
-  common/      model.py (TinyLM) · data.py (tasks) · train.py (loops, cached base) · rl.py (sampling, RM, PPO)
-  t01_lora.py … t15_federated.py      one technique per file, each with demo()
-tests/          validation tests, grouped by family
-examples/run_all.py                   prints the results table
+llm/        config.py (every model/dataset/size) · common.py (data, SFT runner, results) · eval.py
+            t01_lora.py … t15_federated.py · plot_radar.py
+viz/        radar.py: spider-chart small multiples, light + dark
+ftt/        the from-scratch mathematical versions (toy model, tests in tests/)
+docs/       generated charts and result tables
+results/    raw JSON per run (results/llm/) and for the toy versions (results/ftt.json)
 ```
 
-## Going to real models
+## Going further
 
-Every file names the paper it follows. To use these ideas on real LLMs: [PEFT](https://github.com/huggingface/peft) covers LoRA, prefix, prompt and P-Tuning, and [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) adds QLoRA's 4-bit kernels. [TRL](https://github.com/huggingface/trl) covers SFT, reward modeling, PPO, DPO and GRPO, and [Flower](https://flower.ai) covers federated training. This repo is for understanding what those libraries do inside.
+[PEFT](https://github.com/huggingface/peft) covers LoRA, prefix, prompt and P-Tuning; [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) adds QLoRA's 4-bit kernels; [TRL](https://github.com/huggingface/trl) covers SFT, reward modeling, DPO, GRPO and RLOO; [Flower](https://flower.ai) covers real federated training.
 
 ---
 

@@ -24,6 +24,7 @@ def lora_state(model) -> dict:
 
 def fedavg(states: list, weights: list) -> dict:
     total = float(sum(weights))
+    # weighted mean per tensor: clients with more data pull the global model harder
     return {k: sum(s[k] * (w / total) for s, w in zip(states, weights)) for k in states[0]}
 
 
@@ -33,6 +34,7 @@ class Client:
         self.g = torch.Generator().manual_seed(seed)   # private data stream
 
     def local_train(self, model, global_state, steps=20, lr=1e-2):
+        # start from the server's global adapter (strict=False: only LoRA keys are sent)
         model.load_state_dict(global_state, strict=False)
         params = [p for p in model.parameters() if p.requires_grad]
         opt = torch.optim.AdamW(params, lr=lr)
@@ -43,7 +45,7 @@ class Client:
             opt.zero_grad()
             loss.backward()
             opt.step()
-        return lora_state(model)
+        return lora_state(model)                     # upload weights, never the data
 
 
 def demo(seed=0, rounds=15, local_steps=20):
@@ -53,11 +55,12 @@ def demo(seed=0, rounds=15, local_steps=20):
     torch.manual_seed(seed)
     global_model = apply_lora(pretrained_base(seed))
     worker = apply_lora(pretrained_base(seed))           # scratch model clients train on
+    # (one shared worker is fine: clients run one after another and each reloads the global state)
     global_state = lora_state(global_model)
     before = {t: evaluate(global_model, t) for t in ("reverse", "inc")}
     for _ in range(rounds):
-        updates = [c.local_train(worker, global_state, local_steps) for c in clients]
-        global_state = fedavg(updates, [c.n_examples for c in clients])
+        updates = [c.local_train(worker, global_state, local_steps) for c in clients]   # steps 1-3
+        global_state = fedavg(updates, [c.n_examples for c in clients])                 # step 4
     global_model.load_state_dict(global_state, strict=False)
     after = {t: evaluate(global_model, t) for t in ("reverse", "inc")}
     return {"model": global_model, "before": before, "after": after, "clients": clients,

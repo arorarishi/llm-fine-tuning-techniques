@@ -2,7 +2,9 @@
 
     python examples/run_all.py            # all 15 (~3 min on a laptop CPU)
     python examples/run_all.py lora dpo   # only some
+    python examples/run_all.py --json results/ftt.json   # also save raw numbers (for the spider charts)
 """
+import json
 import os
 import sys
 import time
@@ -63,12 +65,28 @@ DEMOS = {"lora": t01_lora, "qlora": t02_qlora, "prefix": t03_prefix_tuning, "ada
 
 if __name__ == "__main__":
     torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
-    keys = sys.argv[1:] or list(DEMOS)
+    argv = sys.argv[1:]
+    json_path = argv[argv.index("--json") + 1] if "--json" in argv else None
+    keys = [a for a in argv if a in DEMOS] or list(DEMOS)
     print("| Technique | Trainable params | Metric | Before → After | Time |")
     print("|---|---|---|---|---|")
+    records = []
     for k in keys:
         t0 = time.time()
         r = DEMOS[k].demo()
+        seconds = time.time() - t0
         name, fmt = ROWS[k]
         trainable, metric, result = fmt(r)
-        print(f"| {name} | {trainable} | {metric} | {result} | {time.time() - t0:.0f}s |", flush=True)
+        print(f"| {name} | {trainable} | {metric} | {result} | {seconds:.0f}s |", flush=True)
+        # raw numbers only: tuples of floats (before/after) and the trainable-parameter count
+        rec = {"key": k, "name": name, "seconds": round(seconds, 2), "total_params": TOTAL}
+        for field in ("before", "after"):
+            if isinstance(r.get(field), tuple):
+                rec[field] = list(r[field])          # (loss, acc) for PEFT, (quality, exact) for RL
+        if "trainable" in r:
+            rec["trainable"] = r["trainable"]
+        records.append(rec)
+    if json_path:
+        os.makedirs(os.path.dirname(json_path) or ".", exist_ok=True)
+        with open(json_path, "w") as f:
+            json.dump(records, f, indent=2)

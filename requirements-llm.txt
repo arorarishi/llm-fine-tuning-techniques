@@ -1,0 +1,12 @@
+# Part 2 (llm/): fine-tuning real small LLMs. Install on top of requirements.txt.
+# Smoke-tested on CPU (2026-12-08) with exactly these versions. TRL's API changes
+# between releases (it removed PPOTrainer), so trl is pinned.
+transformers>=5.27
+peft>=0.22
+trl==1.19.0
+datasets>=5.2
+accelerate>=1.16
+matplotlib>=3.9
+numpy
+# QLoRA (llm/t02_qlora.py) only, needs a CUDA GPU:
+# bitsandbytes

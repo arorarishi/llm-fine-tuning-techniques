@@ -25,14 +25,14 @@ N_PROMPT = SEQ_N + 2
 def group_advantages(rewards: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     """rewards: (n_prompts, G) -> advantages of the same shape, normalized within each group."""
     mean = rewards.mean(1, keepdim=True)
-    std = rewards.std(1, keepdim=True)
+    std = rewards.std(1, keepdim=True)     # all-equal group -> std 0 -> advantage 0 (eps avoids 0/0)
     return (rewards - mean) / (std + eps)
 
 
 def k3_kl(logp, ref_logp):
     """Per-token unbiased, always-positive KL estimator used by GRPO."""
     d = ref_logp - logp
-    return d.exp() - d - 1
+    return d.exp() - d - 1                 # >= 0 always, and exactly 0 when logp == ref_logp
 
 
 def grpo_train(policy, ref, reward_fn, task, steps=80, n_prompts=16, group=8, epochs=2,
@@ -43,22 +43,26 @@ def grpo_train(policy, ref, reward_fn, task, steps=80, n_prompts=16, group=8, ep
     hist = {"reward": [], "zero_adv_frac": []}
     for _ in range(steps):
         prompt, x = make_prompts(task, n_prompts, g)
+        # G copies of each prompt -> G sampled answers per prompt form one group
         prompt, x = prompt.repeat_interleave(group, 0), x.repeat_interleave(group, 0)
         seq = generate(policy, prompt, generator=g)
         with torch.no_grad():
             r = reward_fn(x, seq[:, N_PROMPT:]).view(n_prompts, group)
+            # the group mean replaces PPO's critic as the baseline
             adv = group_advantages(r).view(-1, 1)                 # broadcast over tokens
             old_lp = response_logprobs(policy, seq, N_PROMPT)
             ref_lp = response_logprobs(ref, seq, N_PROMPT)
         for _ in range(epochs):
             lp = response_logprobs(policy, seq, N_PROMPT)
             ratio = (lp - old_lp).exp()
-            pg = torch.min(ratio * adv, ratio.clamp(1 - clip, 1 + clip) * adv)
+            pg = torch.min(ratio * adv, ratio.clamp(1 - clip, 1 + clip) * adv)   # PPO-style clipping
+            # KL goes in the loss (not the reward, as in PPO-RLHF)
             loss = -(pg - beta * k3_kl(lp, ref_lp)).mean()
             opt.zero_grad()
             loss.backward()
             opt.step()
         hist["reward"].append(r.mean().item())
+        # fraction of prompts that taught nothing this step (all answers scored the same)
         hist["zero_adv_frac"].append((r.std(1) == 0).float().mean().item())
     return hist
 

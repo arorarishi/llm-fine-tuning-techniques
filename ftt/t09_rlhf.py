@@ -34,20 +34,21 @@ def human_labeler(task, generator=None):
 def run_pipeline(labeler, task="reverse", n_pairs=30000, rm_steps=400, ppo_steps=100, seed=0):
     g = set_seed(seed)
     policy = pretrained_base(seed)
-    ref = freeze(copy.deepcopy(policy))
+    ref = freeze(copy.deepcopy(policy))   # frozen snapshot: the KL anchor
 
     # 1) preference data from the current policy
     chosen, rejected, _ = collect_pairs(policy, task, n_pairs, labeler, g)
-    n_train = int(0.9 * len(chosen))
+    n_train = int(0.9 * len(chosen))      # hold out 10% to check the RM generalizes
 
     # 2) reward model (initialized from the base LM, as in InstructGPT)
     rm = RewardModel(pretrained_base(seed))
     train_reward_model(rm, chosen[:n_train], rejected[:n_train], steps=rm_steps, seed=seed)
     rm_acc = preference_accuracy(rm, chosen[n_train:], rejected[n_train:])
-    freeze(rm)
+    freeze(rm)                            # the RM is fixed during RL (the policy can over-optimize it)
 
     # 3) PPO against the reward model
     before = policy_quality(policy, task)
+    # PPO sees only the *learned* reward rm(seq), never the true quality
     hist = ppo_train(policy, ref, rm, task, steps=ppo_steps, seed=seed)
     after = policy_quality(policy, task)
     return {"policy": policy, "reward_model": rm, "rm_heldout_acc": rm_acc,
