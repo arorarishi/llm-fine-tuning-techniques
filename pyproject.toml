@@ -7,6 +7,9 @@ dependencies = ["torch>=2.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+# part 2 (llm/): see requirements-llm.txt for the tested versions
+llm = ["transformers>=5.27", "peft>=0.22", "trl==1.19.0", "datasets>=5.2", "accelerate>=1.16",
+       "matplotlib>=3.9", "numpy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

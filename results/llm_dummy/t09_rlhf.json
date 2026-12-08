@@ -1,0 +1,14 @@
+{
+  "technique": "t09_rlhf",
+  "dummy": true,
+  "model_id": "Qwen/Qwen2.5-0.5B",
+  "eval": {
+    "gsm8k_acc": 0.3,
+    "arc_easy_acc": 0.59,
+    "reward": 0.2
+  },
+  "trainable_params": 494032768,
+  "total_params": 494032768,
+  "peak_mem_gb": 14.0,
+  "train_seconds": 3600
+}

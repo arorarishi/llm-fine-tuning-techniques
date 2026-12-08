@@ -15,7 +15,7 @@ from .common import evaluate, lm_loss, make_batch, pretrained_base, train, set_s
 
 
 def mixing_weights(sizes: dict, temperature: float = 1.0) -> dict:
-    w = {k: n ** (1.0 / temperature) for k, n in sizes.items()}
+    w = {k: n ** (1.0 / temperature) for k, n in sizes.items()}   # T5 temperature scaling
     z = sum(w.values())
     return {k: v / z for k, v in w.items()}
 
@@ -34,6 +34,7 @@ def train_multitask(model, sizes: dict, steps: int, temperature: float = 2.0, lr
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0)
     losses = []
     for _ in range(steps):
+        # every batch contains several tasks, so no task is ever 'finished' and then forgotten
         x, y = make_batch(sample_mixture(sizes, 64, temperature, g), generator=g)
         loss = lm_loss(model(x), y)
         opt.zero_grad()
@@ -49,13 +50,15 @@ def demo(seed=0, steps=300, tasks=("reverse", "inc")):
     # Sequential: A then B
     seq = pretrained_base(seed)
     train(seq, seq.parameters(), a, steps=steps, lr=3e-3, seed=seed)
-    seq_after_a = evaluate(seq, a)
+    seq_after_a = evaluate(seq, a)          # task A is learned here ...
+    # ... and then training only on B overwrites it (catastrophic forgetting)
     train(seq, seq.parameters(), b, steps=steps, lr=3e-3, seed=seed + 1)
     sequential = {t: evaluate(seq, t) for t in tasks}
 
     # Joint multi-task with temperature sampling (same total number of steps)
     mt = pretrained_base(seed)
     sizes = {a: 5_000, b: 1_000}           # imbalanced datasets
+    # 2*steps: same total compute as the sequential run (steps on A + steps on B)
     losses = train_multitask(mt, sizes, steps=2 * steps, temperature=2.0, seed=seed)
     joint = {t: evaluate(mt, t) for t in tasks}
     return {"sequential_after_first": seq_after_a, "sequential": sequential,

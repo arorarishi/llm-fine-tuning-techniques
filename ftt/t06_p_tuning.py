@@ -24,6 +24,7 @@ class PromptEncoder(nn.Module):
         self.mlp = nn.Sequential(nn.Linear(2 * hidden, hidden), nn.ReLU(), nn.Linear(hidden, d_model))
 
     def forward(self):
+        # the BiLSTM lets every virtual token depend on its neighbours (the paper's key change)
         h, _ = self.lstm(self.inputs.unsqueeze(0))
         return self.mlp(h).squeeze(0)                     # n_virtual, d_model
 
@@ -35,6 +36,7 @@ class PTuningModel(SoftPromptModel):
         self.encoder = PromptEncoder(n_virtual, base.cfg.d_model)
 
     def prompt_embeddings(self, batch_size):
+        # recomputed every forward during training; cache it once training is done
         return self.encoder().unsqueeze(0).expand(batch_size, -1, -1)
 
 

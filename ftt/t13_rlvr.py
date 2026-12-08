@@ -23,10 +23,11 @@ from .t12_grpo import grpo_train
 
 def verify(task: str, x: torch.Tensor, response: torch.Tensor) -> torch.Tensor:
     """The verifier: well-formed (only data symbols) AND exactly correct -> 1.0, else 0.0."""
+    # format check: special tokens (PAD/SEP/...) in the answer = malformed, no credit
     well_formed = ((response >= FIRST_SYM) & (response < FIRST_SYM + N_SYM)).all(-1)
     target = torch.stack([solve(task, xi) for xi in x])
     correct = (response == target).all(-1)
-    return (well_formed & correct).float()
+    return (well_formed & correct).float()   # binary: no partial credit, nothing to game
 
 
 def demo(seed=0, task="reverse", sft_steps=10, steps=80):
@@ -35,6 +36,7 @@ def demo(seed=0, task="reverse", sft_steps=10, steps=80):
     train(policy, policy.parameters(), task, steps=sft_steps, lr=3e-3, seed=seed + 3)   # brief SFT warm-up
     ref = freeze(copy.deepcopy(policy))
     before = policy_quality(policy, task)
+    # same GRPO optimizer as 12; only the reward source changes (verifier instead of partial credit)
     hist = grpo_train(policy, ref, lambda x, r: verify(task, x, r), task, steps=steps, seed=seed)
     after = policy_quality(policy, task)
     return {"policy": policy, "before": before, "after": after, "history": hist}

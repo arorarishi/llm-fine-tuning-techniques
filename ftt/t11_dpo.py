@@ -26,6 +26,7 @@ N_PROMPT = SEQ_N + 2
 
 def dpo_loss(pi_chosen, pi_rejected, ref_chosen, ref_rejected, beta: float = 0.1):
     """Inputs are summed response log-probs, shape (B,). Returns (loss, implicit reward margin)."""
+    # implicit reward of y is beta * log(pi(y)/pi_ref(y)); the margin compares chosen vs rejected
     margin = (pi_chosen - ref_chosen) - (pi_rejected - ref_rejected)
     return -F.logsigmoid(beta * margin).mean(), beta * margin
 
@@ -38,10 +39,11 @@ def train_dpo(policy, ref, chosen, rejected, steps=300, beta=0.1, lr=3e-4, batch
     g = torch.Generator().manual_seed(seed)
     opt = torch.optim.AdamW(policy.parameters(), lr=lr)
     with torch.no_grad():
-        ref_c, ref_r = seq_logp(ref, chosen), seq_logp(ref, rejected)   # precompute once
+        ref_c, ref_r = seq_logp(ref, chosen), seq_logp(ref, rejected)   # precompute once (ref is frozen)
     losses = []
     for _ in range(steps):
         i = torch.randint(0, len(chosen), (batch_size,), generator=g)
+        # offline: the pairs were sampled once up front; no generation inside the loop
         loss, _ = dpo_loss(seq_logp(policy, chosen[i]), seq_logp(policy, rejected[i]), ref_c[i], ref_r[i], beta)
         opt.zero_grad()
         loss.backward()
@@ -54,7 +56,7 @@ def train_dpo(policy, ref, chosen, rejected, steps=300, beta=0.1, lr=3e-4, batch
 def implicit_reward_accuracy(policy, ref, chosen, rejected, beta=0.1):
     _, m = dpo_loss(seq_logp(policy, chosen), seq_logp(policy, rejected),
                     seq_logp(ref, chosen), seq_logp(ref, rejected), beta)
-    return (m > 0).float().mean().item()
+    return (m > 0).float().mean().item()   # how often the implicit reward ranks the held-out pair right
 
 
 def demo(seed=0, task="reverse", n_prompts=30000, steps=300):

@@ -17,13 +17,16 @@ class PrefixEncoder(nn.Module):
         super().__init__()
         self.cfg, self.P = cfg, prefix_len
         self.prefix_tokens = nn.Parameter(torch.randn(prefix_len, cfg.d_model) * 0.02)
+        # reparameterization MLP: one small vector per prefix slot -> K and V for every layer
         self.mlp = nn.Sequential(nn.Linear(cfg.d_model, hidden), nn.Tanh(),
                                  nn.Linear(hidden, cfg.n_layer * 2 * cfg.d_model))
 
     def forward(self, batch_size: int):
         c = self.cfg
         kv = self.mlp(self.prefix_tokens)                               # P, L*2*d
+        # split into (layer, K/V, head) and move the prefix axis next to d_head
         kv = kv.view(self.P, c.n_layer, 2, c.n_head, c.d_head).permute(1, 2, 3, 0, 4)
+        # same prefix for every example in the batch (expand = no copy)
         kv = kv.unsqueeze(2).expand(-1, -1, batch_size, -1, -1, -1)     # L,2,B,h,P,dh
         return [(kv[i, 0], kv[i, 1]) for i in range(c.n_layer)]
 
@@ -31,7 +34,7 @@ class PrefixEncoder(nn.Module):
 class PrefixTuned(nn.Module):
     def __init__(self, base, prefix_len: int = 8):
         super().__init__()
-        self.base = freeze(base)
+        self.base = freeze(base)                     # the LM itself never changes
         self.prefix = PrefixEncoder(base.cfg, prefix_len)
 
     def forward(self, idx):

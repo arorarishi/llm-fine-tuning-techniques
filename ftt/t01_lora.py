@@ -17,8 +17,8 @@ class LoRALinear(nn.Module):
         super().__init__()
         self.base, self.r, self.scale = base, r, alpha / r
         self.lora_A = nn.Parameter(torch.empty(r, base.in_features))
-        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r))
-        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
+        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r))   # zero => B@A = 0 at init
+        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))           # A random, like nn.Linear
         self.merged = False
 
     def delta_weight(self):
@@ -27,6 +27,7 @@ class LoRALinear(nn.Module):
     def forward(self, x):
         out = self.base(x)
         if not self.merged:
+            # x -> A (d_in -> r) -> B (r -> d_out): never builds the full d_out x d_in matrix
             out = out + self.scale * (x @ self.lora_A.T) @ self.lora_B.T
         return out
 
@@ -34,15 +35,15 @@ class LoRALinear(nn.Module):
     def merge(self):
         """Fold the update into W for zero-overhead inference."""
         if not self.merged:
-            self.base.weight += self.delta_weight()
+            self.base.weight += self.delta_weight()   # W' = W + (alpha/r) B A, then drop the side path
             self.merged = True
 
 
 def apply_lora(model, targets=("q", "v", "k", "o", "fc1", "fc2"), r=4, alpha=8.0, wrapper=LoRALinear):
-    freeze(model)
+    freeze(model)                                # base weights stay fixed; only lora_A/B train
     for blk in model.blocks:
         for parent in (blk.attn, blk.mlp):
-            for name in targets:
+            for name in targets:                 # which projections get a low-rank update
                 layer = getattr(parent, name, None)
                 # duck-typed so QLoRA's 4-bit QuantLinear can be wrapped too
                 if hasattr(layer, "in_features") and not isinstance(layer, LoRALinear):

@@ -1,0 +1,14 @@
+{
+  "technique": "t06_p_tuning",
+  "dummy": true,
+  "model_id": "Qwen/Qwen2.5-0.5B",
+  "eval": {
+    "gsm8k_acc": 0.31,
+    "arc_easy_acc": 0.6,
+    "reward": -0.95
+  },
+  "trainable_params": 400000,
+  "total_params": 494032768,
+  "peak_mem_gb": 4.8,
+  "train_seconds": 650
+}

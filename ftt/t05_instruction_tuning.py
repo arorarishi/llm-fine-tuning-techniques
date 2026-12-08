@@ -23,6 +23,7 @@ def build_sft_example(instruction: int, inp: list[int], response: list[int]):
     seq = [instruction, *inp, SEP, *response]
     input_ids, labels = seq[:-1], seq[1:]
     n_prompt = 1 + len(inp)              # positions whose *target* is still prompt / SEP
+    # loss masking: the model is never trained to *predict the instruction*, only to answer it
     labels = [IGNORE] * n_prompt + labels[n_prompt:]
     return torch.tensor(input_ids), torch.tensor(labels)
 
@@ -32,7 +33,7 @@ def respond(model, instruction: str, inp: torch.Tensor) -> torch.Tensor:
     """Greedy decode the response for one input under a given instruction."""
     seq = torch.cat([torch.tensor([TASKS[instruction]]), inp, torch.tensor([SEP])]).unsqueeze(0)
     for _ in range(len(inp)):
-        nxt = model(seq)[:, -1].argmax(-1, keepdim=True)
+        nxt = model(seq)[:, -1].argmax(-1, keepdim=True)   # greedy: take the most likely token
         seq = torch.cat([seq, nxt], 1)
     return seq[0, -len(inp):]
 
@@ -40,9 +41,10 @@ def respond(model, instruction: str, inp: torch.Tensor) -> torch.Tensor:
 def demo(seed=0, steps=400):
     set_seed(seed)
     model = pretrained_base(seed)          # knows copy + sort only
+    # every batch mixes all four instructions, so one model must learn to follow each
     mixture = ["copy", "sort", "reverse", "inc"] * 16
     before = {t: evaluate(model, t) for t in TASKS}
-    losses = train(model, model.parameters(), mixture, steps=steps, lr=3e-3, seed=seed)
+    losses = train(model, model.parameters(), mixture, steps=steps, lr=3e-3, seed=seed)   # full FT
     after = {t: evaluate(model, t) for t in TASKS}
     return {"model": model, "before": before, "after": after, "losses": losses,
             "trainable": count_params(model, True)}

@@ -1,0 +1,196 @@
+[
+  {
+    "key": "lora",
+    "name": "01 LoRA",
+    "seconds": 3.57,
+    "total_params": 108320,
+    "before": [
+      6.261923670768738,
+      0.234765625
+    ],
+    "after": [
+      0.0004985395717085339,
+      1.0
+    ],
+    "trainable": 9216
+  },
+  {
+    "key": "qlora",
+    "name": "02 QLoRA",
+    "seconds": 4.1,
+    "total_params": 108320,
+    "before": [
+      6.247004508972168,
+      0.232421875
+    ],
+    "after": [
+      0.0005038771341787651,
+      1.0
+    ],
+    "trainable": 9216
+  },
+  {
+    "key": "prefix",
+    "name": "03 Prefix Tuning",
+    "seconds": 2.75,
+    "total_params": 108320,
+    "before": [
+      6.474966526031494,
+      0.241796875
+    ],
+    "after": [
+      1.2214996218681335,
+      0.648828125
+    ],
+    "trainable": 41856
+  },
+  {
+    "key": "adapter",
+    "name": "04 Adapter Tuning",
+    "seconds": 2.78,
+    "total_params": 108320,
+    "before": [
+      6.261923670768738,
+      0.234765625
+    ],
+    "after": [
+      0.001432284916518256,
+      1.0
+    ],
+    "trainable": 8512
+  },
+  {
+    "key": "instruction",
+    "name": "05 Instruction Tuning",
+    "seconds": 6.14,
+    "total_params": 108320,
+    "trainable": 108320
+  },
+  {
+    "key": "ptuning",
+    "name": "06 P-Tuning",
+    "seconds": 5.02,
+    "total_params": 108320,
+    "before": [
+      5.559054851531982,
+      0.1068359375
+    ],
+    "after": [
+      2.228275239467621,
+      0.4794921875
+    ],
+    "trainable": 79488
+  },
+  {
+    "key": "bitfit",
+    "name": "07 BitFit",
+    "seconds": 3.31,
+    "total_params": 108320,
+    "before": [
+      6.261923670768738,
+      0.234765625
+    ],
+    "after": [
+      0.8520330488681793,
+      0.7208984375
+    ],
+    "trainable": 1504
+  },
+  {
+    "key": "softprompt",
+    "name": "08 Soft Prompts",
+    "seconds": 4.31,
+    "total_params": 108320,
+    "before": [
+      5.793266296386719,
+      0.103515625
+    ],
+    "after": [
+      2.160770833492279,
+      0.5046875
+    ],
+    "trainable": 512
+  },
+  {
+    "key": "rlhf",
+    "name": "09 RLHF",
+    "seconds": 34.22,
+    "total_params": 108320,
+    "before": [
+      0.23164063692092896,
+      0.001953125
+    ],
+    "after": [
+      0.3609375059604645,
+      0.001953125
+    ]
+  },
+  {
+    "key": "rlaif",
+    "name": "10 RLAIF",
+    "seconds": 35.93,
+    "total_params": 108320,
+    "before": [
+      0.23164063692092896,
+      0.001953125
+    ],
+    "after": [
+      0.30000001192092896,
+      0.0078125
+    ]
+  },
+  {
+    "key": "dpo",
+    "name": "11 DPO",
+    "seconds": 20.38,
+    "total_params": 108320,
+    "before": [
+      0.23164063692092896,
+      0.001953125
+    ],
+    "after": [
+      0.7949219346046448,
+      0.3203125
+    ]
+  },
+  {
+    "key": "grpo",
+    "name": "12 GRPO",
+    "seconds": 7.23,
+    "total_params": 108320,
+    "before": [
+      0.23164063692092896,
+      0.001953125
+    ],
+    "after": [
+      0.7675782442092896,
+      0.193359375
+    ]
+  },
+  {
+    "key": "rlvr",
+    "name": "13 RLVR",
+    "seconds": 6.69,
+    "total_params": 108320,
+    "before": [
+      0.8890625238418579,
+      0.568359375
+    ],
+    "after": [
+      0.9957031607627869,
+      0.978515625
+    ]
+  },
+  {
+    "key": "multitask",
+    "name": "14 Multi-Task",
+    "seconds": 15.88,
+    "total_params": 108320
+  },
+  {
+    "key": "federated",
+    "name": "15 Federated",
+    "seconds": 13.52,
+    "total_params": 108320
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "technique": "t14_sequential",
+  "dummy": true,
+  "model_id": "Qwen/Qwen2.5-0.5B",
+  "eval": {
+    "gsm8k_acc": 0.29,
+    "arc_easy_acc": 0.58,
+    "reward": -0.6
+  },
+  "trainable_params": 8798208,
+  "total_params": 494032768,
+  "peak_mem_gb": 6.2,
+  "train_seconds": 1000
+}

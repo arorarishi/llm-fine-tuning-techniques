@@ -30,7 +30,9 @@ def quantize_nf4(w: torch.Tensor, block: int = 64):
     flat = w.detach().float().reshape(-1)
     pad = (-flat.numel()) % block
     flat = F.pad(flat, (0, pad)).view(-1, block)
+    # one scale per block of 64: an outlier only hurts the precision of its own block
     absmax = flat.abs().amax(1, keepdim=True).clamp_min(1e-12)
+    # normalize to [-1, 1], then snap each value to the nearest of the 16 NF4 levels
     codes = (flat / absmax).unsqueeze(-1).sub(NF4).abs().argmin(-1).to(torch.uint8).reshape(-1)
     if codes.numel() % 2:
         codes = F.pad(codes, (0, 1))
@@ -41,7 +43,7 @@ def quantize_nf4(w: torch.Tensor, block: int = 64):
 def dequantize_nf4(packed, absmax, shape, block: int = 64):
     codes = torch.stack([packed >> 4, packed & 0xF], 1).reshape(-1).long()
     n = absmax.numel() * block
-    vals = NF4[codes[:n]].view(-1, block) * absmax.unsqueeze(1)
+    vals = NF4[codes[:n]].view(-1, block) * absmax.unsqueeze(1)   # code -> level -> rescale
     return vals.reshape(-1)[: torch.Size(shape).numel()].view(shape)
 
 
@@ -52,6 +54,7 @@ class QuantLinear(nn.Module):
         super().__init__()
         self.in_features, self.out_features, self.block = linear.in_features, linear.out_features, block
         packed, absmax, shape = quantize_nf4(linear.weight, block)
+        # buffers, not Parameters: the 4-bit base is stored but never receives gradients
         self.register_buffer("packed", packed)
         self.register_buffer("absmax", absmax)
         self.shape = shape
@@ -61,10 +64,11 @@ class QuantLinear(nn.Module):
         return dequantize_nf4(self.packed, self.absmax, self.shape, self.block)
 
     def forward(self, x):
+        # dequantize on the fly; autograd flows through to x (and on to the LoRA path)
         return F.linear(x, self.weight(), self.bias)
 
     def storage_bytes(self):
-        return self.packed.numel() + self.absmax.numel() * 4
+        return self.packed.numel() + self.absmax.numel() * 4   # 0.5 B/weight + 4 B per 64-block
 
 
 def quantize_model(model, block: int = 64):
@@ -79,7 +83,7 @@ def quantize_model(model, block: int = 64):
 
 def demo(seed=0, task="reverse", steps=300):
     set_seed(seed)
-    model = apply_lora(quantize_model(pretrained_base(seed)))
+    model = apply_lora(quantize_model(pretrained_base(seed)))   # quantize first, then add LoRA
     before = evaluate(model, task)
     losses = train(model, trainable(model), task, steps=steps, lr=1e-2, seed=seed)
     after = evaluate(model, task)

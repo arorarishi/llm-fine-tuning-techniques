@@ -29,6 +29,7 @@ def make_judge(task="reverse", sft_steps=12, seed=0):
 def ai_labeler(judge):
     @torch.no_grad()
     def label(x, a, b):
+        # the judge's 'opinion' = how likely it finds each response (a stand-in for an LLM-as-judge prompt)
         sa = response_logprobs(judge, a, N_PROMPT).sum(-1)
         sb = response_logprobs(judge, b, N_PROMPT).sum(-1)
         return torch.where(sa == sb, torch.full_like(sa, 0.5), (sa > sb).float())
@@ -44,13 +45,13 @@ def judge_human_agreement(judge, task="reverse", n=4000, seed=5, base_seed=0):
     a, b = generate(policy, prompt, generator=g), generate(policy, prompt, generator=g)
     qa, qb = true_quality(task, x, a[:, N_PROMPT:]), true_quality(task, x, b[:, N_PROMPT:])
     ai = ai_labeler(judge)(x, a, b)
-    m = qa != qb
+    m = qa != qb                           # only pairs where a careful human has a preference
     return ((ai[m] == 1) == (qa[m] > qb[m])).float().mean().item()
 
 
 def demo(seed=0, task="reverse"):
     judge = make_judge(task, seed=seed)
-    out = run_pipeline(ai_labeler(judge), task=task, seed=seed)
+    out = run_pipeline(ai_labeler(judge), task=task, seed=seed)   # identical to RLHF, only the labeler differs
     out["judge_agreement"] = judge_human_agreement(judge, task, base_seed=seed)
     return out
 
